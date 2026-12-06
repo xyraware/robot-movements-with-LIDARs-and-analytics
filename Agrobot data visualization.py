@@ -2,6 +2,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.backends.backend_pdf import PdfPages
+from log_analysis import estimate_speed
 
 LOG_FILE = "agrobot_log.csv"
 REPORT_FILE = "agrobot_report.pdf"
@@ -69,10 +70,8 @@ def main():
         pdf.savefig(fig)
         plt.close(fig)
 
-        if len(df) >= 2 and np.all(np.diff(df["t"]) > 0):
-            vx = np.gradient(df["x"], df["t"])
-            vy = np.gradient(df["y"], df["t"])
-            vel = np.hypot(vx, vy)
+        vel = estimate_speed(df["t"], df["x"], df["y"])
+        if vel is not None:
 
             fig, ax = plt.subplots(figsize=(10, 5))
             ax.plot(df["t"], vel, color="#d62728", linewidth=2, label="Скорость (расчётная)")
