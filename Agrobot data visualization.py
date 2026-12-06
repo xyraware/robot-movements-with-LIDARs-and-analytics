@@ -15,6 +15,10 @@ def main():
         print(f"Файл {LOG_FILE} не найден. Сначала запусти симуляцию и включи логирование (клавиша L).")
         return
 
+    if df.empty:
+        print("The log is empty; no report generated.")
+        return
+
     print(f"Загружено {len(df)} строк из {LOG_FILE}")
     print("Генерирую PDF отчёт...")
 
@@ -65,18 +69,25 @@ def main():
         pdf.savefig(fig)
         plt.close(fig)
 
-        if "odo" in df.columns:
-            dt = np.gradient(df["t"])
-            dx = np.gradient(df["x"])
-            dy = np.gradient(df["y"])
-            vel = np.sqrt(dx**2 + dy**2) / dt
+        if len(df) >= 2 and np.all(np.diff(df["t"]) > 0):
+            vx = np.gradient(df["x"], df["t"])
+            vy = np.gradient(df["y"], df["t"])
+            vel = np.hypot(vx, vy)
 
             fig, ax = plt.subplots(figsize=(10, 5))
             ax.plot(df["t"], vel, color="#d62728", linewidth=2, label="Скорость (расчётная)")
-            ax.plot(df["t"], df["odo"], color="#17becf", linewidth=1.8, linestyle="--", label="Одометрия")
             ax.set_xlabel("Время (с)")
-            ax.set_ylabel("Скорость / путь (м)")
+            ax.set_ylabel("Speed (m/s)")
             ax.set_title("Динамика движения робота", fontsize=13, weight="bold")
+            ax.legend()
+            pdf.savefig(fig)
+            plt.close(fig)
+
+        if "odo" in df.columns:
+            fig, ax = plt.subplots(figsize=(10, 5))
+            ax.plot(df["t"], df["odo"], label="Odometry")
+            ax.set_xlabel("Time (s)")
+            ax.set_ylabel("Distance (m)")
             ax.legend()
             pdf.savefig(fig)
             plt.close(fig)
@@ -86,7 +97,7 @@ def main():
         summary = [
             f"Всего записей: {len(df)}",
             f"Время моделирования: {df['t'].iloc[-1]:.1f} с",
-            f"Пройденный путь (по одометрии): {df['odo'].iloc[-1]:.2f} м",
+            (f"Odometry distance: {df['odo'].iloc[-1]:.2f} m" if "odo" in df.columns else "Odometry unavailable"),
             f"Средняя влажность: {df['moisture'].mean():.3f}",
             f"Средняя высота: {df['z'].mean():.2f} м",
             f"Мин. дистанция до препятствий: {df['min_lidar'].min():.2f} м"
