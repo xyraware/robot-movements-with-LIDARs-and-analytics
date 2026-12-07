@@ -1,6 +1,7 @@
 import pygame
 import math
 import csv
+from pathlib import Path
 import time
 import numpy as np
 from collections import deque
@@ -350,7 +351,8 @@ class Logger:
         row = [t, x, y, z, yaw, gps[0], gps[1], gps[2], imu, odo, min_lidar, moist]
         self.rows.append(row)
 
-    def save(self, filename="agrobot_log.csv"):
+    def save(self, filename="outputs/agrobot_log.csv"):
+        Path(filename).parent.mkdir(parents=True, exist_ok=True)
         if not self.rows:
             print("Нечего сохранять")
             return
@@ -401,25 +403,21 @@ def main():
                 elif event.key == pygame.K_MINUS or event.key == pygame.K_UNDERSCORE:
                     MAX_SPEED = max(0.2, MAX_SPEED - 0.2)
                     print("Максимальная скорость=", MAX_SPEED)
-                elif event.key == pygame.K_s:
+                elif event.key == pygame.K_F5:
                     logger.save()
 
         keys = pygame.key.get_pressed()
         if not testpath.active:
             forward = 0.0
             ang = 0.0
-            if keys[pygame.K_w] or keys[pygame.K_UP]:
+            if keys[pygame.K_w]:
                 forward += 1.0
-            if keys[pygame.K_s] or keys[pygame.K_DOWN]:
+            if keys[pygame.K_s]:
                 forward -= 1.0
             if keys[pygame.K_q]:
                 ang -= 1.0
             if keys[pygame.K_e]:
                 ang += 1.0
-            if keys[pygame.K_LEFT]:
-                ang -= 0.8
-            if keys[pygame.K_RIGHT]:
-                ang += 0.8
             robot.set_controls(forward, 0.0, ang)
         else:
             f,a = testpath.step(dt)

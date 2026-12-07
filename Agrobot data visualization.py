@@ -1,24 +1,41 @@
+import argparse
+from pathlib import Path
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.backends.backend_pdf import PdfPages
+from log_analysis import estimate_speed
 
 LOG_FILE = "agrobot_log.csv"
-REPORT_FILE = "agrobot_report.pdf"
+REPORT_FILE = "outputs/agrobot_report.pdf"
 plt.style.use("seaborn-v0_8-darkgrid")
 
 
-def main():
+def main(log_file=LOG_FILE, report_file=REPORT_FILE):
     try:
-        df = pd.read_csv(LOG_FILE)
+        df = pd.read_csv(log_file)
     except FileNotFoundError:
-        print(f"Файл {LOG_FILE} не найден. Сначала запусти симуляцию и включи логирование (клавиша L).")
+        print(f"Файл {log_file} не найден. Сначала запусти симуляцию и включи логирование (клавиша L).")
         return
 
-    print(f"Загружено {len(df)} строк из {LOG_FILE}")
+    except pd.errors.EmptyDataError:
+        print("The log is empty; no report generated.")
+        return
+
+    if df.empty:
+        print("The log is empty; no report generated.")
+        return
+
+    print(f"Загружено {len(df)} строк из {log_file}")
     print("Генерирую PDF отчёт...")
 
-    with PdfPages(REPORT_FILE) as pdf:
+    required = {"t", "x", "y", "z", "moisture", "yaw", "imu_yaw", "min_lidar"}
+    missing = required.difference(df.columns)
+    if missing:
+        raise ValueError(f"Missing log columns: {', '.join(sorted(missing))}")
+    Path(report_file).parent.mkdir(parents=True, exist_ok=True)
+    with PdfPages(report_file) as pdf:
         fig, ax = plt.subplots(figsize=(8, 6))
         ax.plot(df["x"], df["y"], color="#0077BB", linewidth=2.2, label="Путь робота")
         ax.scatter(df["x"].iloc[0], df["y"].iloc[0], color="#00AA55", s=80, label="Старт", zorder=5)
@@ -65,18 +82,23 @@ def main():
         pdf.savefig(fig)
         plt.close(fig)
 
-        if "odo" in df.columns:
-            dt = np.gradient(df["t"])
-            dx = np.gradient(df["x"])
-            dy = np.gradient(df["y"])
-            vel = np.sqrt(dx**2 + dy**2) / dt
+        vel = estimate_speed(df["t"], df["x"], df["y"])
+        if vel is not None:
 
             fig, ax = plt.subplots(figsize=(10, 5))
             ax.plot(df["t"], vel, color="#d62728", linewidth=2, label="Скорость (расчётная)")
-            ax.plot(df["t"], df["odo"], color="#17becf", linewidth=1.8, linestyle="--", label="Одометрия")
             ax.set_xlabel("Время (с)")
-            ax.set_ylabel("Скорость / путь (м)")
+            ax.set_ylabel("Speed (m/s)")
             ax.set_title("Динамика движения робота", fontsize=13, weight="bold")
+            ax.legend()
+            pdf.savefig(fig)
+            plt.close(fig)
+
+        if "odo" in df.columns:
+            fig, ax = plt.subplots(figsize=(10, 5))
+            ax.plot(df["t"], df["odo"], label="Odometry")
+            ax.set_xlabel("Time (s)")
+            ax.set_ylabel("Distance (m)")
             ax.legend()
             pdf.savefig(fig)
             plt.close(fig)
@@ -86,7 +108,7 @@ def main():
         summary = [
             f"Всего записей: {len(df)}",
             f"Время моделирования: {df['t'].iloc[-1]:.1f} с",
-            f"Пройденный путь (по одометрии): {df['odo'].iloc[-1]:.2f} м",
+            (f"Odometry distance: {df['odo'].iloc[-1]:.2f} m" if "odo" in df.columns else "Odometry unavailable"),
             f"Средняя влажность: {df['moisture'].mean():.3f}",
             f"Средняя высота: {df['z'].mean():.2f} м",
             f"Мин. дистанция до препятствий: {df['min_lidar'].min():.2f} м"
@@ -97,8 +119,12 @@ def main():
         pdf.savefig(fig)
         plt.close(fig)
 
-    print(f"Отчёт успешно сохранён: {REPORT_FILE}")
+    print(f"Отчёт успешно сохранён: {report_file}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Generate a PDF from a simulation log.")
+    parser.add_argument("--input", default=LOG_FILE)
+    parser.add_argument("--output", default=REPORT_FILE)
+    args = parser.parse_args()
+    main(args.input, args.output)
