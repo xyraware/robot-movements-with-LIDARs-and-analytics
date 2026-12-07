@@ -21,3 +21,8 @@ class SpeedTests(unittest.TestCase):
         for times in ([0], [0, 0], [1, 0]):
             with self.subTest(times=times):
                 self.assertIsNone(estimate_speed(times, times, times))
+
+    def test_invalid_coordinates(self):
+        for x in ([0], [[0, 1]], [0, float("nan")]):
+            with self.subTest(x=x), self.assertRaises(ValueError):
+                estimate_speed([0, 1], x, [0, 1])
