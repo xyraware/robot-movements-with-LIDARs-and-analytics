@@ -1,3 +1,6 @@
+import argparse
+from pathlib import Path
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
@@ -5,25 +8,34 @@ from matplotlib.backends.backend_pdf import PdfPages
 from log_analysis import estimate_speed
 
 LOG_FILE = "agrobot_log.csv"
-REPORT_FILE = "agrobot_report.pdf"
+REPORT_FILE = "outputs/agrobot_report.pdf"
 plt.style.use("seaborn-v0_8-darkgrid")
 
 
-def main():
+def main(log_file=LOG_FILE, report_file=REPORT_FILE):
     try:
-        df = pd.read_csv(LOG_FILE)
+        df = pd.read_csv(log_file)
     except FileNotFoundError:
-        print(f"Файл {LOG_FILE} не найден. Сначала запусти симуляцию и включи логирование (клавиша L).")
+        print(f"Файл {log_file} не найден. Сначала запусти симуляцию и включи логирование (клавиша L).")
+        return
+
+    except pd.errors.EmptyDataError:
+        print("The log is empty; no report generated.")
         return
 
     if df.empty:
         print("The log is empty; no report generated.")
         return
 
-    print(f"Загружено {len(df)} строк из {LOG_FILE}")
+    print(f"Загружено {len(df)} строк из {log_file}")
     print("Генерирую PDF отчёт...")
 
-    with PdfPages(REPORT_FILE) as pdf:
+    required = {"t", "x", "y", "z", "moisture", "yaw", "imu_yaw", "min_lidar"}
+    missing = required.difference(df.columns)
+    if missing:
+        raise ValueError(f"Missing log columns: {', '.join(sorted(missing))}")
+    Path(report_file).parent.mkdir(parents=True, exist_ok=True)
+    with PdfPages(report_file) as pdf:
         fig, ax = plt.subplots(figsize=(8, 6))
         ax.plot(df["x"], df["y"], color="#0077BB", linewidth=2.2, label="Путь робота")
         ax.scatter(df["x"].iloc[0], df["y"].iloc[0], color="#00AA55", s=80, label="Старт", zorder=5)
@@ -107,8 +119,12 @@ def main():
         pdf.savefig(fig)
         plt.close(fig)
 
-    print(f"Отчёт успешно сохранён: {REPORT_FILE}")
+    print(f"Отчёт успешно сохранён: {report_file}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Generate a PDF from a simulation log.")
+    parser.add_argument("--input", default=LOG_FILE)
+    parser.add_argument("--output", default=REPORT_FILE)
+    args = parser.parse_args()
+    main(args.input, args.output)
